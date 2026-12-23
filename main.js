@@ -19,7 +19,7 @@ const TALL = matchMedia('(orientation:portrait)');
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const smooth = (p, a, b) => { const t = clamp((p - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 let target = 0, shown = 0, raf = 0, last = 0, on = false, seen = true, src = '', ctrl = null, url = '';
-let busy = false, pending = null;
+let busy = false, pending = null, tries = 0;
 
 const progress = () => clamp(-hero.getBoundingClientRect().top / (hero.offsetHeight - innerHeight), 0, 1);
 function seek(t) {
@@ -79,7 +79,7 @@ async function load() {
       shown = target = progress(); seek(shown * video.duration); captions(shown);
       stage.classList.add('ready'); stage.classList.remove('loading');
     }, { once: true });
-  } catch (_) { if (c === ctrl) { stage.classList.remove('loading'); src = ''; } }
+  } catch (_) { if (c === ctrl) { stage.classList.remove('loading'); src = ''; if (on && tries++ < 3) setTimeout(() => { if (on && !src) load(); }, 1500 * tries); } }
   finally { clearTimeout(dog); }
 }
 addEventListener('touchstart', () => { if (on && video.src) video.play().then(() => { video.pause(); onScroll(); }).catch(() => {}); }, { once: true, passive: true });
@@ -191,13 +191,13 @@ function frame(now) {
   paint();
   if (active() && gseen && !document.hidden) gr = requestAnimationFrame(frame); else { gr = 0; gl = 0; }
 }
-const wake = () => { if (!gr && active() && gseen) gr = requestAnimationFrame(frame); };
+const wake = user => { if (user) gseen = true; if (!gr && active() && gseen) gr = requestAnimationFrame(frame); };
 const letGo = () => { Object.keys(held).forEach(k => { held[k] = 0; }); $$('.pedal', game).forEach(p => p.classList.remove('on')); };
 new IntersectionObserver(([e]) => { gseen = e.isIntersecting; if (gseen) wake(); else letGo(); }).observe(game);
 addEventListener('blur', letGo); document.addEventListener('visibilitychange', () => { if (document.hidden) letGo(); else wake(); });
 
 $$('.pedal', game).forEach(p => {
-  const k = p.dataset.k, set = v => { held[k] = v; p.classList.toggle('on', !!v); if (v) wake(); };
+  const k = p.dataset.k, set = v => { held[k] = v; p.classList.toggle('on', !!v); if (v) wake(true); };
   p.addEventListener('pointerdown', e => { if (e.button) return; p.setPointerCapture(e.pointerId); set(1); });
   ['pointerup', 'pointercancel', 'lostpointercapture'].forEach(t => p.addEventListener(t, () => set(0)));
   p.addEventListener('keydown', e => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); set(1); } });
@@ -205,7 +205,7 @@ $$('.pedal', game).forEach(p => {
   p.addEventListener('blur', () => set(0));
 });
 const angle = e => { const r = wheel.getBoundingClientRect(); return Math.atan2(e.clientY - r.top - r.height / 2, e.clientX - r.left - r.width / 2) * 180 / Math.PI; };
-wheel.addEventListener('pointerdown', e => { if (e.button || st.done || grab) return; wheel.setPointerCapture(e.pointerId); grab = { id: e.pointerId, a: angle(e) }; st.keep = false; wake(); });
+wheel.addEventListener('pointerdown', e => { if (e.button || st.done || grab) return; wheel.setPointerCapture(e.pointerId); grab = { id: e.pointerId, a: angle(e) }; st.keep = false; wake(true); });
 wheel.addEventListener('pointermove', e => {
   if (!grab || e.pointerId !== grab.id) return;
   const a = angle(e); let d = a - grab.a; d -= Math.round(d / 360) * 360; grab.a = a; st.w = clamp(st.w + d, -MAXW, MAXW);
@@ -213,7 +213,7 @@ wheel.addEventListener('pointermove', e => {
 /* misem se ne moze drzati i volan i pedala, pa volan tada ostaje okrenut */
 ['pointerup', 'pointercancel', 'lostpointercapture'].forEach(t => wheel.addEventListener(t, e => { if (grab && e.pointerId === grab.id) { grab = null; st.keep = e.pointerType === 'mouse'; wake(); } }));
 const KEYS = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right', w: 'up', s: 'down', a: 'left', d: 'right' };
-game.addEventListener('keydown', e => { const k = KEYS[e.key]; if (!k || e.ctrlKey || e.metaKey || e.altKey) return; e.preventDefault(); if (k === 'left' || k === 'right') st.keep = false; held[k] = 1; wake(); });
+game.addEventListener('keydown', e => { const k = KEYS[e.key]; if (!k || e.ctrlKey || e.metaKey || e.altKey) return; e.preventDefault(); if (k === 'left' || k === 'right') st.keep = false; held[k] = 1; wake(true); });
 addEventListener('keyup', e => { const k = KEYS[e.key]; if (k) held[k] = 0; });
 game.addEventListener('contextmenu', e => e.preventDefault());
 lot.addEventListener('pointerdown', () => lot.focus({ preventScroll: true }));
